@@ -26,6 +26,10 @@ PRODUCT_COPY_FILES += \
 # Camera: torch strength through the camera service extension
 $(call soong_config_set,libcameraservice,ext_lib,//device/xiaomi/zeus/camera:libcameraservice_extension.zeus)
 
+# Camera: live photo in Leica Camera 6.2 (stock zeus value)
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.product.camera.livephoto.support=3
+
 # Display: DisplayDeviceConfig is looked up by the panel's display ID, which is
 # ...257 (port 129) on 5.10 and ...258 (port 130, the stock name) on 6.6
 PRODUCT_COPY_FILES += \
