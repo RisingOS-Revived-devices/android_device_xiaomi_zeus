@@ -5,6 +5,7 @@
 #
 
 import os
+import subprocess
 
 from extract_utils.fixups_blob import (
     blob_fixup,
@@ -39,6 +40,27 @@ def rename_ts6_imports(ctx, file, file_path, *args, **kwargs):
     )
 
 
+# The confs are AES-128-CBC encrypted, key and IV are this string.
+THERMAL_KEY = b'thermalopenssl.h'.hex()
+GPU_CAP = b'trig\t15000\nclr\t13000\ntarget\t3\n'
+GPU_STEPS = b'trig\t25000\t35000\t45000\nclr\t22000\t32000\t42000\ntarget\t1\t2\t4\n'
+
+
+# The game confs hold the GPU at level 3 (640 MHz) at any temperature. Use the steps of
+# thermal-per-normal.conf instead: 791 MHz, 734 above 35 C, 599 above 45 C.
+def step_gpu_cap(ctx, file, file_path, *args, **kwargs):
+    aes = ['openssl', 'enc', '-aes-128-cbc', '-K', THERMAL_KEY, '-iv', THERMAL_KEY]
+    data = subprocess.run(
+        aes + ['-d', '-in', file_path], check=True, capture_output=True
+    ).stdout
+    if GPU_STEPS in data:
+        return
+    head, block = data.split(b'device\tgpu\n')
+    assert block.count(GPU_CAP) == 1, file_path
+    data = head + b'device\tgpu\n' + block.replace(GPU_CAP, GPU_STEPS)
+    subprocess.run(aes + ['-out', file_path], input=data, check=True)
+
+
 namespace_imports = [
     'device/xiaomi/sm8450-common',
     'hardware/qcom-caf/sm8450-6.6',
@@ -66,6 +88,10 @@ blob_fixups: blob_fixups_user_type = {
         'vendor/etc/camera/pureShot_parameter.xml',
         'vendor/etc/camera/pureView_parameter.xml',
     ): blob_fixup().regex_replace(r'=([0-9]+)>', r'="\1">'),
+    (
+        'vendor/etc/thermal-mgame.conf',
+        'vendor/etc/thermal-tgame.conf',
+    ): blob_fixup().call(step_gpu_cap, need_tmp_dir=False),
     (
         'vendor/lib64/hw/com.qti.chi.override.so',
         'vendor/lib64/libcamxcommonutils.so',
